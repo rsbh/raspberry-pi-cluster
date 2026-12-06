@@ -26,6 +26,17 @@
       args:
         creates: /usr/local/bin/k3s
 
+    # Keep app pods off the main node; only pods that tolerate this taint run here
+    - name: Taint main node against app workloads
+      ansible.builtin.command: >
+        k3s kubectl taint node {{ inventory_hostname }}
+        node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
+      register: taint_result
+      changed_when: "'modified' in taint_result.stdout or 'tainted' in taint_result.stdout"
+      retries: 10
+      delay: 6
+      until: taint_result.rc == 0
+
     - name: Wait for node token
       ansible.builtin.wait_for:
         path: /var/lib/rancher/k3s/server/node-token

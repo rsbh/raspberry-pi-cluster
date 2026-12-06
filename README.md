@@ -31,6 +31,21 @@ ansible-playbook playbooks/k3s.yml -K
 ansible pi-main -b -a "k3s kubectl get nodes"
 ```
 
+## Install Prometheus and Grafana
+
+Installs kube-prometheus-stack on the main node through k3s's built-in Helm
+controller. Alertmanager is off; Prometheus keeps 15 days / 20 GB of metrics.
+
+```sh
+ansible-playbook playbooks/monitoring.yml
+```
+
+Grafana: http://192.168.68.111:30300 (user `admin`). Get the generated password with:
+
+```sh
+kubectl -n monitoring get secret kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
+```
+
 ## Install Github Actions Runner
 
 ```sh
