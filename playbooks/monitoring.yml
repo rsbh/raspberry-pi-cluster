@@ -114,6 +114,31 @@
                   type: NodePort
                   nodePort: {{ grafana_node_port }}
 
+                # Extra community dashboards (dotdc/grafana-dashboards-kubernetes),
+                # on top of the ones bundled with the chart
+                dashboardProviders:
+                  dashboardproviders.yaml:
+                    apiVersion: 1
+                    providers:
+                      - name: kubernetes-views
+                        orgId: 1
+                        folder: Kubernetes Views
+                        type: file
+                        disableDeletion: true
+                        editable: true
+                        options:
+                          path: /var/lib/grafana/dashboards/kubernetes-views
+                dashboards:
+                  kubernetes-views:
+                    k8s-views-global:
+                      url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-global.json
+                    k8s-views-namespaces:
+                      url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-namespaces.json
+                    k8s-views-nodes:
+                      url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-nodes.json
+                    k8s-views-pods:
+                      url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-pods.json
+
     - name: Wait for Helm install job to finish
       ansible.builtin.command: >
         k3s kubectl -n kube-system wait --for=condition=complete
