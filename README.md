@@ -44,6 +44,9 @@ Then on the Pi: `sudo helm list -A` (the k3s kubeconfig is root-only).
 Installs kube-prometheus-stack on the main node through k3s's built-in Helm
 controller. Alertmanager is off; Prometheus keeps 15 days / 20 GB of metrics.
 
+Chart version and values live in `manifests/kube-prometheus-stack.yaml` — edit
+that file and re-run the playbook to change them.
+
 ```sh
 ansible-playbook playbooks/monitoring.yml
 ```
