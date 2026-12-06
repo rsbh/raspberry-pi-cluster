@@ -1,0 +1,42 @@
+- name: Install Prometheus and Grafana (kube-prometheus-stack)
+  hosts: main
+  become: true
+  vars:
+    # Must match the nodeSelector (monitoring: "true") in the HelmChart manifest
+    monitoring_node: pi-main
+  tasks:
+    - name: Label the monitoring node
+      ansible.builtin.command: >
+        k3s kubectl label node {{ monitoring_node }} monitoring=true --overwrite
+      changed_when: "'not labeled' not in label_result.stdout"
+      register: label_result
+
+    - name: Remove monitoring label from other nodes
+      ansible.builtin.command: >
+        k3s kubectl label node {{ item }} monitoring-
+      loop: "{{ groups['cluster'] | difference([monitoring_node]) }}"
+      register: unlabel_result
+      changed_when: "'unlabeled' in unlabel_result.stdout"
+
+    # k3s's built-in helm-controller installs any HelmChart placed in this folder.
+    # Chart version and values live in manifests/kube-prometheus-stack.yaml
+    - name: Deploy kube-prometheus-stack HelmChart
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../manifests/kube-prometheus-stack.yaml"
+        dest: /var/lib/rancher/k3s/server/manifests/monitoring.yaml
+        mode: "0600"
+
+    - name: Wait for Helm install job to finish
+      ansible.builtin.command: >
+        k3s kubectl -n kube-system wait --for=condition=complete
+        job/helm-install-kube-prometheus-stack --timeout=600s
+      changed_when: false
+      retries: 3
+      delay: 10
+      register: helm_job
+      until: helm_job.rc == 0
+
+    - name: Wait for monitoring pods to be ready
+      ansible.builtin.command: >
+        k3s kubectl -n monitoring wait --for=condition=Ready pods --all --timeout=900s
+      changed_when: false
