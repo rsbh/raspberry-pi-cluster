@@ -67,6 +67,14 @@ spec:
                   storage: 25Gi
 
     grafana:
+      # Admin login comes from a secret created by hand in the cluster (not in
+      # this repo), so it survives reinstalls:
+      #   kubectl -n monitoring create secret generic grafana-admin \
+      #     --from-literal=admin-user=admin --from-literal=admin-password=...
+      admin:
+        existingSecret: grafana-admin
+        userKey: admin-user
+        passwordKey: admin-password
       nodeSelector:
         monitoring: "true"
       tolerations:

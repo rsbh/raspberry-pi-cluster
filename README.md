@@ -51,10 +51,21 @@ that file and re-run the playbook to change them.
 ansible-playbook playbooks/monitoring.yml
 ```
 
-Grafana: http://192.168.68.111:30300 (user `admin`). Get the generated password with:
+Grafana: http://192.168.68.111:30300. The admin login comes from a secret you
+create once (it is not stored in this repo):
 
 ```sh
-kubectl -n monitoring get secret kube-prometheus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
+kubectl -n monitoring create secret generic grafana-admin \
+  --from-literal=admin-user=admin --from-literal=admin-password='...'
+```
+
+Grafana only reads it when its database is first created. To apply a changed
+password to an existing Grafana:
+
+```sh
+kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d \
+  | kubectl -n monitoring exec -i deploy/kube-prometheus-stack-grafana -c grafana -- \
+    grafana cli --homepath /usr/share/grafana admin reset-admin-password --password-from-stdin
 ```
 
 ## Install Github Actions Runner
