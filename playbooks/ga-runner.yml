@@ -1,19 +1,30 @@
-- hosts: main
+- name: Install GitHub Actions self-hosted runner
+  hosts: main
   become: true
   vars:
-    runner_version: "2.338.0"
+    # Used for fresh installs only; an installed runner updates itself
+    runner_version: "2.338.2"
     runner_dir: /home/pi/actions-runner
-    repo_url: https://github.com/rsbh/raspberry-pi-cluster
+    runner_labels: pi,arm64
   tasks:
+    # Pass the repo with -e runner_repo=owner/name (kept out of this public repo).
+    # Use a PRIVATE repo only: on a public repo, pull requests from others could
+    # run code on this node, which has root access to the cluster
+    - name: Require runner_repo
+      ansible.builtin.assert:
+        that: runner_repo is defined and '/' in runner_repo
+        fail_msg: "Pass the private repo to register to: -e runner_repo=owner/name"
+        quiet: true
+
     - name: Create runner dir
-      file:
+      ansible.builtin.file:
         path: "{{ runner_dir }}"
         state: directory
         owner: pi
         group: pi
 
     - name: Download and extract runner
-      unarchive:
+      ansible.builtin.unarchive:
         src: "https://github.com/actions/runner/releases/download/v{{ runner_version }}/actions-runner-linux-arm64-{{ runner_version }}.tar.gz"
         dest: "{{ runner_dir }}"
         remote_src: true
@@ -22,29 +33,80 @@
         creates: "{{ runner_dir }}/config.sh"
 
     - name: Install dependencies
-      command: ./bin/installdependencies.sh
+      ansible.builtin.command: ./bin/installdependencies.sh
       args:
         chdir: "{{ runner_dir }}"
         creates: "{{ runner_dir }}/.runner"
+
+    - name: Check if runner is already configured
+      ansible.builtin.stat:
+        path: "{{ runner_dir }}/.runner"
+      register: runner_configured
+
+    - name: Read existing runner registration
+      ansible.builtin.slurp:
+        src: "{{ runner_dir }}/.runner"
+      register: runner_registration
+      when: runner_configured.stat.exists
+
+    # Re-registering to another repo needs a manual removal first; stop instead
+    # of installing a service for the wrong registration
+    - name: Refuse to switch an existing runner to another repo
+      ansible.builtin.assert:
+        that: registered_url == 'https://github.com/' ~ runner_repo
+        fail_msg: >
+          This runner is registered to {{ registered_url }}, not
+          https://github.com/{{ runner_repo }}. Remove it first: stop the service,
+          run './svc.sh uninstall' and './config.sh remove' in {{ runner_dir }}.
+        quiet: true
+      vars:
+        # .runner is JSON written with a UTF-8 byte-order mark
+        registered_url: "{{ (runner_registration.content | b64decode | regex_replace('^﻿', '') | from_json).gitHubUrl }}"
+      when: runner_configured.stat.exists
+
+    # Registration tokens expire after 1 hour; fetch a fresh one with gh
+    # unless one is passed with -e runner_token=...
+    - name: Get runner registration token
+      ansible.builtin.command: >
+        gh api -X POST repos/{{ runner_repo }}/actions/runners/registration-token --jq .token
+      delegate_to: localhost
+      become: false
+      register: registration_token
+      changed_when: false
+      no_log: true
+      when: not runner_configured.stat.exists and runner_token is not defined
 
     - name: Configure runner
       become_user: pi
-      command: >
+      ansible.builtin.command: >
         ./config.sh --unattended
-        --url {{ repo_url }}
-        --token {{ runner_token }}
+        --url https://github.com/{{ runner_repo }}
+        --token {{ runner_token | default(registration_token.stdout | default('')) }}
         --name {{ inventory_hostname }}
+        --labels {{ runner_labels }}
       args:
         chdir: "{{ runner_dir }}"
         creates: "{{ runner_dir }}/.runner"
+      no_log: true
 
+    # svc.sh records the generated unit name in .service
     - name: Install service
-      command: ./svc.sh install pi
+      ansible.builtin.command: ./svc.sh install pi
       args:
         chdir: "{{ runner_dir }}"
-        creates: /etc/systemd/system/actions.runner.*
+        creates: "{{ runner_dir }}/.service"
 
-    - name: Start service
-      command: ./svc.sh start
-      args:
-        chdir: "{{ runner_dir }}"
+    - name: Read installed service name
+      ansible.builtin.slurp:
+        src: "{{ runner_dir }}/.service"
+      register: runner_service_file
+
+    - name: Store service name
+      ansible.builtin.set_fact:
+        runner_service: "{{ runner_service_file.content | b64decode | trim }}"
+
+    - name: Start and enable service
+      ansible.builtin.systemd:
+        name: "{{ runner_service }}"
+        state: started
+        enabled: true
