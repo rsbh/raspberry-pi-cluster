@@ -47,20 +47,23 @@ controller. Alertmanager is off; Prometheus keeps 15 days / 20 GB of metrics.
 Chart version and values live in `manifests/kube-prometheus-stack.yaml` — edit
 that file and re-run the playbook to change them.
 
-```sh
-ansible-playbook playbooks/monitoring.yml
-```
-
-Grafana: http://192.168.68.111:30300. The admin login comes from a secret you
-create once (it is not stored in this repo):
+Grafana's admin login comes from a secret that is not stored in this repo.
+Create it once, **before** the first run (the playbook stops if it is missing):
 
 ```sh
+kubectl create namespace monitoring
 kubectl -n monitoring create secret generic grafana-admin \
   --from-literal=admin-user=admin --from-literal=admin-password='...'
 ```
 
-Grafana only reads it when its database is first created. To apply a changed
-password to an existing Grafana:
+Then install:
+
+```sh
+ansible-playbook playbooks/monitoring.yml
+```
+
+Grafana: http://192.168.68.111:30300. It only reads the secret when its
+database is first created. To apply a changed password to an existing Grafana:
 
 ```sh
 kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d \
