@@ -59,6 +59,10 @@ kubectl -n monitoring get secret kube-prometheus-stack-grafana -o jsonpath='{.da
 
 ## Install Github Actions Runner
 
+Registers a self-hosted runner (labels `pi`, `arm64`) on the main node. Use a
+**private** repo only — on a public repo, others' pull requests could run code
+on the cluster. The registration token is fetched with `gh` (must be logged in).
+
 ```sh
-ansible-playbook playbooks/ga-runner.yml -e runner_token={TOKEN}
+ansible-playbook playbooks/ga-runner.yml -e runner_repo=OWNER/REPO
 ```
