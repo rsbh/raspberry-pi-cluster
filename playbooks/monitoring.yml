@@ -18,6 +18,24 @@
       register: unlabel_result
       changed_when: "'unlabeled' in unlabel_result.stdout"
 
+    # Grafana reads its admin login from this secret; without it the Grafana pod
+    # can't start and the readiness wait below would time out
+    - name: Check Grafana admin secret exists
+      ansible.builtin.command: k3s kubectl -n monitoring get secret grafana-admin
+      register: grafana_secret
+      changed_when: false
+      failed_when: false
+
+    - name: Require Grafana admin secret
+      ansible.builtin.assert:
+        that: grafana_secret.rc == 0
+        fail_msg: >
+          Secret monitoring/grafana-admin is missing. Create it first (see README):
+          kubectl create namespace monitoring;
+          kubectl -n monitoring create secret generic grafana-admin
+          --from-literal=admin-user=admin --from-literal=admin-password='...'
+        quiet: true
+
     # k3s's built-in helm-controller installs any HelmChart placed in this folder.
     # Chart version and values live in manifests/kube-prometheus-stack.yaml
     - name: Deploy kube-prometheus-stack HelmChart
