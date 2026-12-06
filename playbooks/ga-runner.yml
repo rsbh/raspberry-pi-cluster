@@ -2,10 +2,10 @@
   hosts: main
   become: true
   vars:
+    # Used for fresh installs only; an installed runner updates itself
     runner_version: "2.338.2"
     runner_dir: /home/pi/actions-runner
     runner_labels: pi,arm64
-    runner_service: "actions.runner.{{ runner_repo | replace('/', '-') }}.{{ inventory_hostname }}.service"
   tasks:
     # Pass the repo with -e runner_repo=owner/name (kept out of this public repo).
     # Use a PRIVATE repo only: on a public repo, pull requests from others could
@@ -43,6 +43,27 @@
         path: "{{ runner_dir }}/.runner"
       register: runner_configured
 
+    - name: Read existing runner registration
+      ansible.builtin.slurp:
+        src: "{{ runner_dir }}/.runner"
+      register: runner_registration
+      when: runner_configured.stat.exists
+
+    # Re-registering to another repo needs a manual removal first; stop instead
+    # of installing a service for the wrong registration
+    - name: Refuse to switch an existing runner to another repo
+      ansible.builtin.assert:
+        that: registered_url == 'https://github.com/' ~ runner_repo
+        fail_msg: >
+          This runner is registered to {{ registered_url }}, not
+          https://github.com/{{ runner_repo }}. Remove it first: stop the service,
+          run './svc.sh uninstall' and './config.sh remove' in {{ runner_dir }}.
+        quiet: true
+      vars:
+        # .runner is JSON written with a UTF-8 byte-order mark
+        registered_url: "{{ (runner_registration.content | b64decode | regex_replace('^﻿', '') | from_json).gitHubUrl }}"
+      when: runner_configured.stat.exists
+
     # Registration tokens expire after 1 hour; fetch a fresh one with gh
     # unless one is passed with -e runner_token=...
     - name: Get runner registration token
@@ -68,11 +89,21 @@
         creates: "{{ runner_dir }}/.runner"
       no_log: true
 
+    # svc.sh records the generated unit name in .service
     - name: Install service
       ansible.builtin.command: ./svc.sh install pi
       args:
         chdir: "{{ runner_dir }}"
-        creates: "/etc/systemd/system/{{ runner_service }}"
+        creates: "{{ runner_dir }}/.service"
+
+    - name: Read installed service name
+      ansible.builtin.slurp:
+        src: "{{ runner_dir }}/.service"
+      register: runner_service_file
+
+    - name: Store service name
+      ansible.builtin.set_fact:
+        runner_service: "{{ runner_service_file.content | b64decode | trim }}"
 
     # k3s's kubeconfig is root-only; give the pi user (which runs jobs) its own copy
     - name: Create pi kube config directory
