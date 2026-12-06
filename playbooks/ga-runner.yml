@@ -74,8 +74,40 @@
         chdir: "{{ runner_dir }}"
         creates: "/etc/systemd/system/{{ runner_service }}"
 
+    # k3s's kubeconfig is root-only; give the pi user (which runs jobs) its own copy
+    - name: Create pi kube config directory
+      ansible.builtin.file:
+        path: /home/pi/.kube
+        state: directory
+        owner: pi
+        group: pi
+        mode: "0700"
+
+    - name: Copy k3s kubeconfig for the pi user
+      ansible.builtin.copy:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: /home/pi/.kube/config
+        remote_src: true
+        owner: pi
+        group: pi
+        mode: "0600"
+
+    # k3s's bundled kubectl ignores ~/.kube/config unless KUBECONFIG is set
+    - name: Point runner jobs at the pi kubeconfig
+      ansible.builtin.lineinfile:
+        path: "{{ runner_dir }}/.env"
+        regexp: '^KUBECONFIG='
+        line: KUBECONFIG=/home/pi/.kube/config
+      notify: Restart runner
+
     - name: Start and enable service
       ansible.builtin.systemd:
         name: "{{ runner_service }}"
         state: started
         enabled: true
+
+  handlers:
+    - name: Restart runner
+      ansible.builtin.systemd:
+        name: "{{ runner_service }}"
+        state: restarted
