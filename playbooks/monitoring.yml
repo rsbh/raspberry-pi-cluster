@@ -114,8 +114,9 @@
                   type: NodePort
                   nodePort: {{ grafana_node_port }}
 
-                # Extra community dashboards (dotdc/grafana-dashboards-kubernetes),
-                # on top of the ones bundled with the chart
+                # Skip the chart's ~24 bundled dashboards; use only the
+                # community "Kubernetes Views" set below (dotdc/grafana-dashboards-kubernetes)
+                defaultDashboardsEnabled: false
                 dashboardProviders:
                   dashboardproviders.yaml:
                     apiVersion: 1
