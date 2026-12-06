@@ -14,10 +14,14 @@ ansible cluster -m ping
 ```
 
 
-## Install K3s on main machine
+## Install K3s on all Pis
+
+Enables the memory cgroup (reboots if needed), installs the k3s server on `main`
+and joins `workers` as agents. Node names come from the inventory, so hostnames
+don't need to be unique. `-K` prompts for the sudo password.
 
 ```sh
-ansible-playbook playbooks/k3s.yml
+ansible-playbook playbooks/k3s.yml -K
 ```
 
 
