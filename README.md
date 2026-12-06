@@ -31,6 +31,14 @@ ansible-playbook playbooks/k3s.yml -K
 ansible pi-main -b -a "k3s kubectl get nodes"
 ```
 
+## Install Helm on main machine
+
+```sh
+ansible-playbook playbooks/helm.yml
+```
+
+Then on the Pi: `sudo helm list -A` (the k3s kubeconfig is root-only).
+
 ## Install Prometheus and Grafana
 
 Installs kube-prometheus-stack on the main node through k3s's built-in Helm

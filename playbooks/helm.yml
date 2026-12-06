@@ -1,0 +1,24 @@
+- name: Install Helm on the main node
+  hosts: main
+  become: true
+  tasks:
+    # Installs Helm 4, or upgrades an existing Helm 3
+    - name: Install Helm 4
+      ansible.builtin.shell: >
+        helm version --short 2>/dev/null | grep -q '^v4' && echo "already v4" ||
+        curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
+      register: helm_install
+      changed_when: "'already v4' not in helm_install.stdout"
+
+    - name: Create root kube config directory
+      ansible.builtin.file:
+        path: /root/.kube
+        state: directory
+        mode: "0700"
+
+    # k3s keeps its kubeconfig here (root-only); link it so `sudo helm` finds the cluster
+    - name: Point root's kube config at the k3s cluster
+      ansible.builtin.file:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: /root/.kube/config
+        state: link
